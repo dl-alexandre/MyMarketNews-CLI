@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/alecthomas/kong v1.17.0
-	github.com/dl-alexandre/cli-tools v0.0.1
+	github.com/dl-alexandre/cli-tools v0.1.0
 	github.com/spf13/cobra v1.10.2
 )
 
