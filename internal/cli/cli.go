@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/alecthomas/kong"
+	fleetcmd "github.com/dl-alexandre/cli-tools/command"
 	"mpr/internal/cache"
 	"mpr/internal/client"
 	"mpr/internal/config"
-	fleetcmd "mpr/internal/fleetcmd"
 	"mpr/internal/models"
 	"mpr/internal/query"
 	"mpr/internal/util"

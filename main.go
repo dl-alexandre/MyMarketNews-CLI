@@ -4,9 +4,9 @@ import (
 	"fmt"
 
 	"github.com/alecthomas/kong"
+	fleetcmd "github.com/dl-alexandre/cli-tools/command"
 	cliver "github.com/dl-alexandre/cli-tools/version"
 	"mpr/internal/cli"
-	fleetcmd "mpr/internal/fleetcmd"
 )
 
 var (
