@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestGetReturnsResponseAndSetsUserAgent(t *testing.T) {
@@ -55,5 +57,28 @@ func TestRetryableStatus(t *testing.T) {
 		if got := isRetryableStatus(tc.code); got != tc.want {
 			t.Errorf("isRetryableStatus(%d) = %t, want %t", tc.code, got, tc.want)
 		}
+	}
+}
+
+func TestGetStopsRetryWaitWhenContextIsCanceled(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	_, _, err := New(server.Client(), nil, 3, "").Get(ctx, server.URL)
+	if err == nil || !strings.Contains(err.Error(), context.DeadlineExceeded.Error()) {
+		t.Fatalf("Get() error = %v, want context deadline exceeded", err)
+	}
+	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
+		t.Fatalf("Get() waited %v after cancellation", elapsed)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("requests = %d after cancel, want 1", got)
 	}
 }

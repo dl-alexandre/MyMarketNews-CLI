@@ -11,9 +11,11 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/alecthomas/kong"
 	"mpr/internal/cache"
 	"mpr/internal/client"
 	"mpr/internal/config"
+	fleetcmd "mpr/internal/fleetcmd"
 	"mpr/internal/models"
 	"mpr/internal/query"
 	"mpr/internal/util"
@@ -29,6 +31,9 @@ type CLI struct {
 	Recent      RecentCmd      `cmd:"" help:"Fetch recent report data"`
 	Email       EmailCmd       `cmd:"" help:"Request an emailed ZIP of CSV data"`
 	Timeseries  TimeseriesCmd  `cmd:"" help:"Fetch time series data"`
+	PriceAlert  PriceAlertCmd  `cmd:"" help:"Check report prices against a threshold"`
+	Compare     CompareCmd     `cmd:"" help:"Compare prices across historical periods"`
+	Version     VersionCmd     `cmd:"" help:"Show version information"`
 	URL         URLCmd         `cmd:"" help:"Print the composed API URL"`
 	Curl        CurlCmd        `cmd:"" help:"Print an equivalent curl command"`
 	Completion  CompletionCmd  `cmd:"" help:"Generate shell completion script"`
@@ -395,9 +400,8 @@ type CompletionCmd struct {
 	Shell string `arg:"" help:"Shell: bash, zsh, fish, powershell"`
 }
 
-func (c *CompletionCmd) Run() error {
-	fmt.Printf("# %s completion for mpr\n", c.Shell)
-	return nil
+func (c *CompletionCmd) Run(ctx *kong.Context) error {
+	return fleetcmd.Complete(ctx, c.Shell)
 }
 
 // Helper functions

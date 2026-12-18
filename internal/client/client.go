@@ -2,15 +2,14 @@ package client
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
-	"strconv"
 	"time"
+
+	"github.com/dl-alexandre/cli-tools/retry"
 )
 
 type Client struct {
@@ -36,79 +35,70 @@ func New(httpClient *http.Client, limiter *RateLimiter, maxRetries int, userAgen
 }
 
 func (c *Client) Get(ctx context.Context, url string) ([]byte, int, error) {
-	var lastErr error
-	var lastStatus int
+	type response struct {
+		body   []byte
+		status int
+	}
 
-	for attempt := 1; attempt <= c.maxRetries; attempt++ {
+	result := retry.Do(ctx, retry.Config{
+		MaxAttempts:  c.maxRetries,
+		InitialDelay: time.Second,
+		MaxDelay:     30 * time.Second,
+		Multiplier:   2,
+	}, func(ctx context.Context) retry.Result[response] {
 		if c.limiter != nil {
 			c.limiter.Wait(ctx)
+		}
+		if err := ctx.Err(); err != nil {
+			return retry.Result[response]{Err: err}
 		}
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
-			return nil, 0, err
+			return retry.Result[response]{Err: err}
 		}
 		req.Header.Set("User-Agent", c.userAgent)
 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
 			if isRetryableError(err) {
-				lastErr = err
-				c.sleepBackoff(attempt, resp)
-				continue
+				return retry.Result[response]{Err: err, Retry: true}
 			}
-			return nil, 0, err
+			return retry.Result[response]{Err: err}
 		}
 
 		body, readErr := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		if readErr != nil {
-			return nil, resp.StatusCode, readErr
+			return retry.Result[response]{Value: response{status: resp.StatusCode}, Err: readErr}
 		}
 
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			return body, resp.StatusCode, nil
+			return retry.Result[response]{Value: response{body: body, status: resp.StatusCode}}
 		}
 
 		if isRetryableStatus(resp.StatusCode) {
-			lastErr = fmt.Errorf("http %d", resp.StatusCode)
-			lastStatus = resp.StatusCode
-			c.sleepBackoff(attempt, resp)
-			continue
-		}
-
-		return body, resp.StatusCode, fmt.Errorf("http %d", resp.StatusCode)
-	}
-
-	if lastErr != nil {
-		return nil, lastStatus, fmt.Errorf("request failed after retries: %w", lastErr)
-	}
-
-	return nil, lastStatus, errors.New("request failed after retries")
-}
-
-func (c *Client) sleepBackoff(attempt int, resp *http.Response) {
-	if resp != nil {
-		if retryAfter := resp.Header.Get("Retry-After"); retryAfter != "" {
-			if seconds, err := strconv.Atoi(retryAfter); err == nil && seconds > 0 {
-				time.Sleep(time.Duration(seconds) * time.Second)
-				return
+			result := retry.Result[response]{
+				Value: response{body: body, status: resp.StatusCode},
+				Err:   fmt.Errorf("http %d", resp.StatusCode),
+				Retry: true,
 			}
+			if wait, ok := retry.RetryAfter(resp.Header.Get("Retry-After")); ok {
+				result.RetryAfter = wait
+			}
+			return result
 		}
-	}
 
-	// Use safe exponential backoff calculation to avoid integer overflow
-	var base time.Duration
-	if attempt <= 1 {
-		base = 1 * time.Second
-	} else if attempt >= 6 {
-		base = 30 * time.Second // Cap at 30s (2^5 = 32)
-	} else {
-		base = time.Duration(1<<(attempt-1)) * time.Second
-	}
+		return retry.Result[response]{Value: response{body: body, status: resp.StatusCode}, Err: fmt.Errorf("http %d", resp.StatusCode)}
+	})
 
-	jitter, _ := rand.Int(rand.Reader, big.NewInt(250))
-	time.Sleep(base + time.Duration(jitter.Int64())*time.Millisecond)
+	if result.Err != nil {
+		if result.Retry {
+			return result.Value.body, result.Value.status, fmt.Errorf("request failed after retries: %w", result.Err)
+		}
+		return result.Value.body, result.Value.status, result.Err
+	}
+	return result.Value.body, result.Value.status, nil
 }
 
 func isRetryableStatus(code int) bool {
