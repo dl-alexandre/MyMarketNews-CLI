@@ -53,3 +53,26 @@ func TestCommonFlagsRejectConflictingSectionOptions(t *testing.T) {
 		t.Fatalf("Section = %q, want empty for all sections", flags.Section)
 	}
 }
+
+func TestKongPriceToolsAndVersionSubcommand(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "version", args: []string{"version"}},
+		{name: "price alert", args: []string{"price-alert", "42", "--start", "01/01/2025", "--end", "01/31/2025", "--threshold", "8.5"}},
+		{name: "historical comparison", args: []string{"compare", "42", "--start-a", "01/01/2024", "--end-a", "01/31/2024", "--start-b", "01/01/2025", "--end-b", "01/31/2025"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var app CLI
+			parser, err := kong.New(&app, kong.Name("mpr"), kong.Writers(io.Discard, io.Discard))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := parser.Parse(tc.args); err != nil {
+				t.Fatalf("Parse(%v) error = %v", tc.args, err)
+			}
+		})
+	}
+}

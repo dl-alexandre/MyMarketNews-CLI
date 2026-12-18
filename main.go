@@ -6,6 +6,7 @@ import (
 	"github.com/alecthomas/kong"
 	cliver "github.com/dl-alexandre/cli-tools/version"
 	"mpr/internal/cli"
+	fleetcmd "mpr/internal/fleetcmd"
 )
 
 var (
@@ -15,6 +16,11 @@ var (
 )
 
 func main() {
+	(fleetcmd.Config{
+		Name: "mpr", Version: version, Repository: "dl-alexandre/MyMarketNews-CLI",
+		Model: func() any { return &cli.CLI{} },
+	}).Start()
+
 	// Set version info in cli-tools
 	cliver.Version = version
 	cliver.GitCommit = gitCommit
@@ -22,7 +28,7 @@ func main() {
 	cliver.BinaryName = "mpr"
 
 	var c cli.CLI
-	ctx := kong.Parse(&c,
+	ctx := fleetcmd.Parse(&c,
 		kong.Name("mpr"),
 		kong.Description("CLI for USDA AMS MPR Datamart"),
 		kong.UsageOnError(),
